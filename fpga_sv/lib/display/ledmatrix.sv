@@ -92,6 +92,9 @@ end
 // --------------------------------------------------------------------
 logic [LEDS_PER_SEG - 1 : 0] leds;
 
+// data byte counter
+reg [$clog2(NUM_SEGS + 1'b1) : 0] seg_ctr = 1'b1, next_seg_ctr = 1'b1;
+
 
 `ifdef LEDMAT_SEVENSEG
 	logic [3 : 0] digit;
@@ -200,10 +203,6 @@ assign init_cmds =
 
 // init command byte counter
 reg [$clog2(INIT_WORDS) : 0] init_ctr = 0, next_init_ctr = 0;
-
-
-// data byte counter
-reg [$clog2(NUM_SEGS + 1'b1) : 0] seg_ctr = 1'b1, next_seg_ctr = 1'b1;
 // --------------------------------------------------------------------
 
 

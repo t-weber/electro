@@ -79,6 +79,7 @@ typedef enum bit [1 : 0]
 
 t_state state = RESET_ALL, next_state = RESET_ALL;
 
+wire memcpy_finished;
 
 always_ff@(posedge clock) begin
 	if(rst == 1'b1)
@@ -169,7 +170,6 @@ rom rom_mod(
 // ---------------------------------------------------------------------------
 // copy rom to ram
 // ---------------------------------------------------------------------------
-wire memcpy_finished;
 logic [ROM_ADDR_BITS - 1 : 0] memcpy_addr;
 logic [DATA_BITS - 1 : 0] memcpy_data;
 logic memcpy_write_enable;
@@ -197,8 +197,6 @@ memcpy_mod(
 // ---------------------------------------------------------------------------
 // cpu
 // ---------------------------------------------------------------------------
-wire clock_cpu;
-
 wire cpu_mem_valid;
 logic cpu_mem_ready = 1'b0;
 wire cpu_mem_dowrite;
@@ -222,7 +220,7 @@ cpu16 #(
 	.ISR_ADDR(16'h10)
 )
 cpu_mod(
-	.in_clk(clock_cpu), .in_rst(reset),
+	.in_clk(clock), .in_rst(state != RUN_CPU),
 
 	// memory interface
 	.in_mem_ready(cpu_mem_ready),
@@ -246,7 +244,6 @@ cpu_mod(
 // switch between cpu and memcpy
 // ---------------------------------------------------------------------------
 logic cpu_write_enable;
-assign clock_cpu = ((state == RUN_CPU || state == RESET_ALL) ? clock : 1'b0);
 assign addr_1 = (state == RUN_CPU ? cpu_addr : memcpy_addr);
 assign in_data_1 = (state == RUN_CPU ? write_data : memcpy_data);
 assign write_enable_1 = (state == RUN_CPU ? cpu_write_enable : memcpy_write_enable);

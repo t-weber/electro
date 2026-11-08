@@ -78,7 +78,7 @@
  * 10_0_00011 aaaa_bbbb       aaaa <<= bbbb
  * 10_0_00100 aaaa_bbbb       aaaa >>= bbbb
 
- * 10_0_00101 aaaa_bbbb       reg[3] = compare(aaaa, bbbb)
+ * 10_0_00101 aaaa_bbbb       reg[status_idx] = compare(aaaa, bbbb)
  * 10_0_00110 aaaa_bbbb       aaaa &= bbbb
  * 10_0_00111 aaaa_bbbb       aaaa |= bbbb
  * 10_0_01000 aaaa_bbbb       aaaa *= bbbb
@@ -177,6 +177,9 @@ reg [0 : NUM_REGS - 1][WORD_BITS - 1 : 0] regs, next_regs;  // registers
 reg [REG_BITS - 1 : 0] regidx1, next_regidx1;    // register index 1
 reg [REG_BITS - 1 : 0] regidx2, next_regidx2;    // register index 2
 reg [WORD_BITS - 1 : 0] immval, next_immval;     // immediate value
+
+logic [WORD_BITS - 1 : 0] regidx1_buf;
+logic regidx1_write;
 
 
 `ifdef CPU16_DEDICATED_IP
@@ -383,6 +386,9 @@ always_comb begin
 	next_calc_a = calc_a;
 	next_calc_b = calc_b;
 
+	regidx1_buf = regs[regidx1];
+	regidx1_write = 1'b0;
+
 	unique case(cycle)
 		FETCH: begin
 			// handle interrupt requests
@@ -503,22 +509,26 @@ always_comb begin
 					end
 
 					4'b0001: begin  // reg1 += reg2
-						next_regs[regidx1] = reg1 + reg2;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 + reg2;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b0010: begin  // reg1 -= reg2
-						next_regs[regidx1] = reg1 - reg2;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 - reg2;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b0011: begin  // reg1 <<= reg2
-						next_regs[regidx1] = reg1 << reg2;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 << reg2;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b0100: begin  // reg1 >>= reg2
-						next_regs[regidx1] = reg1 >> reg2;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 >> reg2;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
@@ -536,12 +546,14 @@ always_comb begin
 					end
 
 					4'b0110: begin  // reg1 &= reg2
-						next_regs[regidx1] = reg1 & reg2;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 & reg2;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b0111: begin  // reg1 |= reg2
-						next_regs[regidx1] = reg1 | reg2;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 | reg2;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
@@ -557,7 +569,8 @@ always_comb begin
 							1: begin  // fetch memory word
 								next_mult_start = 1'b0;
 								if(mult_finished) begin
-									next_regs[regidx1] = mult_prod;
+									/*next_regs[regidx1]*/ regidx1_buf = mult_prod;
+									regidx1_write = 1'b1;
 									next_cycle = FETCH;
 									next_subcycle = 1'b0;
 								end
@@ -576,7 +589,8 @@ always_comb begin
 							1: begin  // fetch memory word
 								next_div_start = 1'b0;
 								if(div_finished) begin
-									next_regs[regidx1] = div_quot;
+									/*next_regs[regidx1]*/ regidx1_buf = div_quot;
+									regidx1_write = 1'b1;
 									next_cycle = FETCH;
 									next_subcycle = 1'b0;
 								end
@@ -595,7 +609,8 @@ always_comb begin
 							1: begin  // fetch memory word
 								next_div_start = 1'b0;
 								if(div_finished) begin
-									next_regs[regidx1] = div_rem;
+									/*next_regs[regidx1]*/ regidx1_buf = div_rem;
+									regidx1_write = 1'b1;
 									next_cycle = FETCH;
 									next_subcycle = 1'b0;
 								end
@@ -609,9 +624,10 @@ always_comb begin
 							reg1[WORD_BITS - 1 - reg2 : 0],
 							reg1[WORD_BITS - 1 -: reg2]
 						};*/
-						next_regs[regidx1] =
+						/*next_regs[regidx1]*/ regidx1_buf =
 							(reg1 << reg2[LOG_WORD_BITS - 1 : 0]) |
 							(reg1 >> (WORD_BITS - reg2[LOG_WORD_BITS - 1 : 0]));
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
@@ -620,9 +636,10 @@ always_comb begin
 							reg1[0 +: reg2],
 							reg1[WORD_BITS - 1 : reg2]
 						};*/
-						next_regs[regidx1] =
+						/*next_regs[regidx1] =*/ regidx1_buf =
 							(reg1 >> reg2[LOG_WORD_BITS - 1 : 0]) |
 							(reg1 << (WORD_BITS - reg2[LOG_WORD_BITS - 1 : 0]));
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 					// -------------------------------------------------------------------------
@@ -639,7 +656,8 @@ always_comb begin
 							end
 							1: begin   // fetch memory word
 								if(in_mem_ready) begin
-									next_regs[regidx1] = in_mem_data;
+									/*next_regs[regidx1]*/ regidx1_buf = in_mem_data;
+									regidx1_write = 1'b1;
 									next_cycle = FETCH;
 									next_subcycle = 1'b0;
 								end
@@ -668,7 +686,8 @@ always_comb begin
 			else if(is_1addr && has_immval) begin
 				unique case(instr[WORD_BITS - 4 - SKIP_OP_BITS : REG_BITS])
 					3'b000: begin  // transfer immediate value to register
-						next_regs[regidx1] = immval;
+						/*next_regs[regidx1]*/ regidx1_buf = immval;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
@@ -681,7 +700,8 @@ always_comb begin
               end
 							1: begin   // fetch memory word
 								if(in_mem_ready) begin
-									next_regs[regidx1] = in_mem_data;
+									/*next_regs[regidx1]*/ regidx1_buf = in_mem_data;
+									regidx1_write = 1'b1;
 									next_cycle = FETCH;
 									next_subcycle = 1'b0;
 								end
@@ -752,12 +772,14 @@ always_comb begin
 					end
 
 					4'b100: begin  // bit-wise not of register
-						next_regs[regidx1] = ~reg1;
+						/*next_regs[regidx1]*/ regidx1_buf = ~reg1;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b101: begin  // logical not of register
-						next_regs[regidx1] = !reg1;
+						/*next_regs[regidx1]*/ regidx1_buf = !reg1;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
@@ -780,7 +802,8 @@ always_comb begin
               end
 							1: begin  // fetch memory word
 								if(in_mem_ready) begin
-									next_regs[regidx1] = in_mem_data;
+									/*next_regs[regidx1]*/ regidx1_buf = in_mem_data;
+									regidx1_write = 1'b1;
 									next_cycle = FETCH;
 									next_subcycle = 1'b0;
 								end
@@ -789,28 +812,32 @@ always_comb begin
 					end
 
 					4'b1000: begin  // reg1 <<= 1
-						next_regs[regidx1] = reg1 << 1;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 << 1;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b1001: begin  // reg1 >>= 1
-						next_regs[regidx1] = reg1 >> 1;
+						/*next_regs[regidx1]*/ regidx1_buf = reg1 >> 1;
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b1010: begin  // reg1 = rol(reg1, 1)
-						next_regs[regidx1] = {
+						/*next_regs[regidx1]*/ regidx1_buf = {
 							reg1[WORD_BITS - 2 : 0],
 							reg1[WORD_BITS - 1]
 						};
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
 					4'b1011: begin  // reg1 = ror(reg1, 1)
-						next_regs[regidx1] = {
+						/*next_regs[regidx1]*/ regidx1_buf = {
 							reg1[0],
 							reg1[WORD_BITS - 1 : 1]
 						};
+						regidx1_write = 1'b1;
 						next_cycle = FETCH;
 					end
 
@@ -993,6 +1020,9 @@ always_comb begin
 		default: begin
 		end
 	endcase
+
+	if(regidx1_write == 1'b1)
+		next_regs[regidx1] = regidx1_buf;
 end
 // ----------------------------------------------------------------------------
 

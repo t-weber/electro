@@ -89,7 +89,7 @@ source ../pins/boards.sh
 target_defines+=" -DRAM_UNPACKED -DRAM_INIT"
 target_defines+=" -DLEDMAT_SEVENSEG"
 target_defines+=" -DROM_ADDR_BITS=$rom_addr_bits"
-target_defines+=" -DCPU_NO_MULT_DIV"
+#target_defines+=" -DCPU_NO_MULT_DIV"
 
 
 if [ ! -e output ]; then

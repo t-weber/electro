@@ -132,9 +132,12 @@ always_comb begin
 
 		Finished:
 			begin
-				// wait for next start signal
-				if(in_start)
-					state_next = Reset;
+				if(in_start) begin
+					//state_next = Reset;
+					state_next = CheckShift;
+					prod_next = 1'b0;
+					bitidx_next = 1'b0;
+				end
 			end
 
 		default:

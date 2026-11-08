@@ -189,8 +189,6 @@ memcpy_mod(
 // ---------------------------------------------------------------------------
 // cpu
 // ---------------------------------------------------------------------------
-wire clock_cpu;
-
 wire [DATA_BITS - 1 : 0] cpu_irq;
 wire [DATA_BITS - 1 : 0] cpu_irq_ended;
 wire cpu_trap;
@@ -214,8 +212,8 @@ picorv32 #(
 	.STACKADDR({ (ADDR_BITS /*- 2*/){ 1'b1 } } - 4'hf) // initial stack pointer
 )
 cpu_mod(
-	.resetn(~reset),
-	.clk(clock_cpu),
+	.resetn(state == RUN_CPU),
+	.clk(clock),
 
 	// interrupts
 	.irq(cpu_irq),             // in
@@ -238,7 +236,6 @@ cpu_mod(
 
 
 // switch between cpu and memcpy
-assign clock_cpu = ((state == RUN_CPU || state == RESET_ALL) ? clock : 1'b0);
 assign addr_1 = (state == RUN_CPU ? cpu_addr[ADDR_BITS + 2 - 1 : 2] : memcpy_addr);
 assign in_data_1 = (state == RUN_CPU ? write_data : memcpy_data);
 assign write_enable_1 = (state == RUN_CPU ? cpu_write_enable : memcpy_write_enable);

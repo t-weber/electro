@@ -127,9 +127,12 @@ always_comb begin
 
 		Finished:
 			begin
-				// wait for next start signal
-				if(in_start)
-					state_next = Reset;
+				if(in_start) begin
+					//state_next = Reset;
+					state_next = CheckSub;
+					quotient_next = 1'b0;
+					remainder_next = in_a;
+				end
 			end
 
 		default:
