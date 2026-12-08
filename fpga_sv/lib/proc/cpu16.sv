@@ -568,7 +568,7 @@ always_comb begin
 							end
 							1: begin  // fetch memory word
 								next_mult_start = 1'b0;
-								if(mult_finished) begin
+								if(mult_finished && mult_start == 1'b0) begin
 									/*next_regs[regidx1]*/ regidx1_buf = mult_prod;
 									regidx1_write = 1'b1;
 									next_cycle = FETCH;
@@ -588,7 +588,7 @@ always_comb begin
 							end
 							1: begin  // fetch memory word
 								next_div_start = 1'b0;
-								if(div_finished) begin
+								if(div_finished && div_start == 1'b0) begin
 									/*next_regs[regidx1]*/ regidx1_buf = div_quot;
 									regidx1_write = 1'b1;
 									next_cycle = FETCH;
@@ -608,7 +608,7 @@ always_comb begin
 							end
 							1: begin  // fetch memory word
 								next_div_start = 1'b0;
-								if(div_finished) begin
+								if(div_finished && div_start == 1'b0) begin
 									/*next_regs[regidx1]*/ regidx1_buf = div_rem;
 									regidx1_write = 1'b1;
 									next_cycle = FETCH;
