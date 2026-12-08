@@ -45,7 +45,7 @@ t_state state = Reset, state_next = Reset;
 logic [BITS - 1 : 0] quotient, quotient_next;    // current quotient value
 logic [BITS - 1 : 0] remainder, remainder_next;  // current remainder value
 
-`ifdef MULT_USE_OWN_ADDER
+`ifdef DIV_USE_OWN_ADDER
 	logic [BITS - 1 : 0] b_2scomp;                 // 2s complement of divisior, in_b
 
 	// use adder module to subtract the divisor from the remainder
@@ -60,7 +60,7 @@ assign out_quot = quotient;
 assign out_rem = remainder;
 assign out_finished = (state==Finished ? 1'b1 : 1'b0);
 
-`ifdef MULT_USE_OWN_ADDER
+`ifdef DIV_USE_OWN_ADDER
 	assign b_2scomp = ~in_b + 1'b1;
 `endif
 
@@ -110,7 +110,7 @@ always_comb begin
 		// subtract the divisor from the remainder
 		Sub:
 			begin
-`ifdef MULT_USE_OWN_ADDER
+`ifdef DIV_USE_OWN_ADDER
 				// alternatively use adder module
 				remainder_next = remainder_sub;
 `else
