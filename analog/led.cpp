@@ -1,0 +1,225 @@
+/**
+ * calculates a simple led circuit
+ * @author Tobias Weber <tobias.weber@tum.de>
+ * @date 12-december-2026
+ * @license see 'LICENSE' file
+ */
+
+#include <boost/units/systems/si/codata/physico-chemical_constants.hpp>
+#include <boost/units/systems/si/codata/electromagnetic_constants.hpp>
+#include <boost/units/io.hpp>
+
+#include <utility>
+#include <cmath>
+#include <iostream>
+#include <iomanip>
+
+#include "libs/tensor.h"
+#include "libs/matrix_algos.h"
+
+
+
+// ----------------------------------------------------------------------------
+// linear component formulas
+// ----------------------------------------------------------------------------
+/**
+ * resistor, I = (1/R) * V
+ * returns the constant current (= 0) and the linear conductivity
+ */
+template<class t_resistivity, class t_real = double>
+auto resistor_current_cond(t_resistivity R)
+{
+	return std::make_pair(t_real(0)*boost::units::si::ampere, t_real(1) / R);
+}
+
+
+/**
+ * battery with internal resistivity
+ * returns the constant current and the linear conductivity
+ */
+template<class t_voltage, class t_resistivity, class t_real = double>
+auto battery_current_cond(t_voltage V, t_resistivity R)
+{
+	return std::make_pair(V / R, t_real(1) / R);
+}
+// ----------------------------------------------------------------------------
+
+
+// ----------------------------------------------------------------------------
+// led formulas, non-linear
+// ----------------------------------------------------------------------------
+/**
+ * @see https://en.wikipedia.org/wiki/Boltzmann_constant
+ * @see https://en.wikipedia.org/wiki/Shockley_diode_equation
+ */
+template<class t_temp>
+constexpr auto thermal_voltage(t_temp T)
+{
+	constexpr const auto k_B = boost::units::si::constants::codata::k_B;
+	constexpr const auto e = boost::units::si::constants::codata::e;
+
+	return k_B * T / e;
+}
+
+
+/**
+ * current-voltage equation for LED
+ * @see https://en.wikipedia.org/wiki/Shockley_diode_equation
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr t_current led_current(t_voltage V, t_temp T, t_current I_S, t_real n = 2.)
+{
+	const t_voltage V_T = thermal_voltage(T);
+	//std::cout << V_T / boost::units::si::volts << std::endl;
+
+	return I_S * (std::exp(V / (n * V_T)) - t_real(1));
+}
+
+
+/**
+ * led_current differentiated for voltage
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto led_current_diff(t_voltage V, t_temp T, t_current I_S, t_real n = 2.)
+{
+	const t_voltage V_T = thermal_voltage(T);
+	//std::cout << V_T / boost::units::si::volts << std::endl;
+
+	return I_S * std::exp(V / (n * V_T)) / (n * V_T);
+}
+
+
+/**
+ * taylor expansion to linear order of the led current
+ * returns the constant current and the linear conductivity
+ * I(V0) = I(V0) + I'(V0)*(V - V0) + ... = I(V0) - I'(V0)*V0 + I'(V0)*V
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto
+led_current_cond(t_voltage V0, t_temp T, t_current I_S, t_real n = 2.)
+{
+	t_current I0 = led_current(V0, T, I_S, n);
+	auto I0_diff = led_current_diff(V0, T, I_S, n);
+
+	return std::make_pair(I0 - I0_diff*V0, I0_diff /* *V */);
+}
+// ----------------------------------------------------------------------------
+
+
+// ----------------------------------------------------------------------------
+// helper functions
+// ----------------------------------------------------------------------------
+template<class t_mat>
+void print_col_vec(const t_mat& vec, const std::string& var_name = "", std::ostream& ostr = std::cout)
+{
+	using t_size = decltype(vec.size1());
+
+	if(var_name != "")
+		ostr << var_name << " = ";
+
+	for(t_size i = 0; i < vec.size1(); ++i)
+		ostr << vec(i, 0) << " ";
+	ostr << std::endl;
+}
+
+
+template<class t_mat>
+void print_mat(const t_mat& mat, const std::string& var_name = "", std::ostream& ostr = std::cout)
+{
+	using t_size = decltype(mat.size1());
+
+	if(var_name != "")
+		ostr << var_name << " =\n";
+
+	for(t_size i = 0; i < mat.size1(); ++i)
+	{
+		for(t_size j = 0; j < mat.size2(); ++j)
+		{
+			ostr << std::setw(10) << std::left << mat(i, j);
+			if(j + 1 < mat.size2())
+				ostr << " ";
+		}
+
+		if(i + 1 < mat.size1())
+			ostr << "\n";
+	}
+
+	ostr << std::endl;
+}
+// ----------------------------------------------------------------------------
+
+
+int main()
+{
+	std::cout.precision(6);
+
+	using t_size = std::size_t;
+	using t_real = double;
+	using t_mat = m::MatrixDyn<t_real>;
+
+	// battery
+	auto V_B = 9. * boost::units::si::volts;
+	auto R_B = 50. / 1000. * boost::units::si::ohms;
+	auto [ B_curr, B_cond ] = battery_current_cond(V_B, R_B);
+
+	// resistor
+	auto R = 1000. * boost::units::si::ohms;
+	auto [ R_curr, R_cond ] = resistor_current_cond(R);
+
+	// led
+	auto T = 300. * boost::units::si::kelvins;
+	auto I_S = 1e-18 * boost::units::si::amperes;
+	//auto V = 2. * boost::units::si::volts;
+	//auto I = led_current(V, T, I_S);
+	auto V0 = 2. * boost::units::si::volts;  // initial guess
+	auto [ LED_curr, LED_cond ] = led_current_cond(V0, T, I_S);
+	//std::cout << I / boost::units::si::amperes << std::endl;
+	//std::cout << (LED_curr + LED_cond * V) / boost::units::si::amperes << std::endl;
+
+
+	//
+	// example circuit (see: https://en.wikipedia.org/wiki/LED_circuit):
+	//
+	//  -- +B- --- R -- (node 1) -- LED --
+	// |                                  |
+	//  ------------ (node 0) ------------ 
+	//
+	// kirchhoff's current law: cond_mat * voltages = I0
+	//
+	const t_real eps = 0.01;
+	const t_size max_iters = 64;
+	for(t_size iter = 0; iter < max_iters; ++iter)
+	{
+		std::cout << "Iteration " << iter << std::endl;
+
+		// conductivity matrix between the nodes
+		t_mat cond_mat(2, 2);
+		cond_mat(0, 0) = (B_cond + LED_cond) * boost::units::si::ohms;
+		cond_mat(0, 1) = (- LED_cond) * boost::units::si::ohms;
+		cond_mat(1, 0) = (- LED_cond) * boost::units::si::ohms;
+		cond_mat(1, 1) = (R_cond + LED_cond) * boost::units::si::ohms;
+
+		// current offsets for each node
+		t_mat I0(2, 1);
+		I0(0, 0) = (B_curr - LED_curr) / boost::units::si::ampere;
+		I0(1, 0) = LED_curr / boost::units::si::ampere;
+
+		// solve system for the voltages
+		t_mat voltages = cond_mat.inverse() * I0;
+
+		print_mat(cond_mat, "M = ");
+		print_col_vec(I0, "I0");
+		print_col_vec(voltages, "V");
+
+		// update guess
+		auto V0_new = (voltages(0, 0) - voltages(1, 0)) * boost::units::si::volts;
+		if(std::abs((V0_new - V0) / boost::units::si::volts) < eps)
+			break;
+		V0 = V0_new;
+		std::tie(LED_curr, LED_cond) = led_current_cond(V0, T, I_S);
+
+		std::cout << std::endl;
+	}
+
+	return 0;
+}
