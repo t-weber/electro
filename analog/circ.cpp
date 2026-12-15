@@ -1,12 +1,14 @@
 /**
- * calculates a simple led circuit
+ * calculates simple circuits
  * @author Tobias Weber <tobias.weber@tum.de>
  * @date 12-december-2026
  * @license see 'LICENSE' file
  */
 
-// clang++ -std=c++20 -Wall -Weffc++ -Wextra -I/opt/homebrew/include -o led led.cpp
+// clang++ -std=c++20 -Wall -Weffc++ -Wextra -I/opt/homebrew/include -o circ circ.cpp
 
+#include <boost/units/systems/si/capacitance.hpp>
+#include <boost/units/systems/si/inductance.hpp>
 #include <boost/units/systems/si/codata/physico-chemical_constants.hpp>
 #include <boost/units/systems/si/codata/electromagnetic_constants.hpp>
 #include <boost/units/io.hpp>
@@ -44,9 +46,9 @@ template<class t_capacity, class t_time, class t_voltage, class t_current,
 t_current capacitor_current(t_capacity C, t_time delta_t, t_voltage delta_V, t_current I_n, t_size iter)
 {
 	if(iter < 5)
-		return C*delta_V/delta_t;
+		return C * delta_V / delta_t;
 	else
-		return t_real(2)*C*delta_V/delta_t - I_n;
+		return t_real(2) * C * delta_V/delta_t - I_n;
 }
 
 
@@ -58,9 +60,37 @@ template<class t_capacity, class t_time, class t_voltage, class t_current,
 auto capacitor_current_cond(t_capacity C, t_time delta_t, t_voltage V, t_current I_n, t_size iter)
 {
 	if(iter < 5)
-		return std::make_pair(C*V/delta_t, C/delta_t);
+		return std::make_pair(C * V / delta_t, C / delta_t);
 	else
-		return std::make_pair(t_real(2)*C*V/delta_t + I_n, t_real(2)*C/delta_t);
+		return std::make_pair(t_real(2)*C*V / delta_t + I_n, t_real(2)*C / delta_t);
+}
+
+
+/**
+ * inductor, V = L * dI/dt
+ */
+template<class t_inductance, class t_time, class t_voltage, class t_current,
+	class t_real = double, class t_size = std::size_t>
+t_current inductor_current(t_inductance L, t_time delta_t, t_voltage V_n1, t_voltage V_n, t_current I_n, t_size iter)
+{
+	if(iter < 5)
+		return delta_t / L * V_n1 + I_n;
+	else
+		return delta_t / (t_real(2)*L) * (V_n1 + V_n) + I_n;
+}
+
+
+/**
+ * inductor, V = L * dI/dt
+ */
+template<class t_inductance, class t_time, class t_voltage, class t_current,
+	class t_real = double, class t_size = std::size_t>
+auto inductor_current_cond(t_inductance L, t_time delta_t, t_voltage V_n, t_current I_n, t_size iter)
+{
+	if(iter < 5)
+		return std::make_pair(delta_t / L * V_n + I_n, delta_t / L);
+	else
+		return std::make_pair(delta_t / (t_real(2)*L) * V_n + I_n, delta_t / (t_real(2)*L));
 }
 
 
@@ -188,6 +218,7 @@ using t_mat = m::MatrixDyn<t_real>;
 
 
 
+// led
 void circuit1()
 {
 	// battery
@@ -228,8 +259,7 @@ void circuit1()
 		// conductivity matrix between the nodes
 		t_mat cond_mat(2, 2);
 		cond_mat(0, 0) = (B_cond + LED_cond) * boost::units::si::ohms;
-		cond_mat(0, 1) = (- LED_cond) * boost::units::si::ohms;
-		cond_mat(1, 0) = (- LED_cond) * boost::units::si::ohms;
+		cond_mat(0, 1) = cond_mat(1, 0) = - LED_cond * boost::units::si::ohms;
 		cond_mat(1, 1) = (R_cond + LED_cond) * boost::units::si::ohms;
 
 		// current offsets for each node
@@ -264,6 +294,7 @@ void circuit1()
 
 
 
+// charging capacitor
 void circuit2()
 {
 	const t_real eps = 0.01;
@@ -316,13 +347,10 @@ void circuit2()
 			// conductivity matrix between the nodes
 			t_mat cond_mat(3, 3);
 			cond_mat(0, 0) = (B_cond + LED_cond) * boost::units::si::ohms;
-			cond_mat(0, 1) = 0.;
-			cond_mat(0, 2) = - LED_cond * boost::units::si::ohms;
-			cond_mat(1, 0) = 0.;
+			cond_mat(0, 1) = cond_mat(1, 0) = 0.;
+			cond_mat(0, 2) = cond_mat(2, 0) = - LED_cond * boost::units::si::ohms;
 			cond_mat(1, 1) = (R_cond + C_cond) * boost::units::si::ohms;
-			cond_mat(1, 2) = - C_cond * boost::units::si::ohms;
-			cond_mat(2, 0) = - LED_cond * boost::units::si::ohms;
-			cond_mat(2, 1) = - C_cond * boost::units::si::ohms;
+			cond_mat(1, 2) = cond_mat(2, 1)= - C_cond * boost::units::si::ohms;
 			cond_mat(2, 2) = (LED_cond + C_cond) * boost::units::si::ohms;
 
 			// current offsets for each node
@@ -360,8 +388,8 @@ void circuit2()
 
 		auto V_C_new = (voltages(2, 0) - voltages(1, 0)) * boost::units::si::volts;
 		I_C = capacitor_current(C, delta_t, V_C_new - V_C, I_C, time_step);
+		std::tie(C_curr, C_cond) = capacitor_current_cond(C, delta_t, V_C_new, I_C, time_step);
 		V_C = V_C_new;
-		std::tie(C_curr, C_cond) = capacitor_current_cond(C, delta_t, V_C, I_C, time_step);
 		//V_C = C_curr / C_cond;
 		//I_C = C_curr;
 		std::cout << "V_C = " << t_real(V_C / boost::units::si::volts)
@@ -370,6 +398,100 @@ void circuit2()
 			<< std::setw(10) << std::left << t_real(t / boost::units::si::seconds) << " "
 			<< std::setw(10) << std::left << t_real(V_C / boost::units::si::volts) << " "
 			<< std::setw(10) << std::left << t_real(I_C / boost::units::si::amperes)
+			<< std::endl;
+
+		t += delta_t;
+		std::cout << std::endl;
+	}  // time steps
+}
+
+
+
+// lc oscillator
+void circuit3()
+{
+	//const t_real eps = 0.01;
+	const auto delta_t = 1e-3 * boost::units::si::seconds;
+	const t_size max_iters = 1;
+	const t_size start_time_step = 5;
+	const t_size max_time_steps = 64;
+
+	// capacitor
+	auto C = 10e-6 * boost::units::si::farads;
+	auto V_C = 3. * boost::units::si::volts;
+	auto I_C = 1e-6 * boost::units::si::amperes;
+	auto [ C_curr, C_cond ] = capacitor_current_cond(C, delta_t, V_C, I_C, start_time_step);
+
+	// inductor
+	auto L = 10e-3 * boost::units::si::henrys;
+	auto V_L = V_C;
+	auto I_L = I_C;
+	auto [ L_curr, L_cond ] = inductor_current_cond(L, delta_t, V_L, I_L, start_time_step);
+
+	std::ofstream ofstr("circuit3_LC.dat");
+	ofstr << "# "
+		<< std::setw( 8) << std::left << "t/s" << " "
+		<< std::setw(10) << std::left << "U_C/V" << " "
+		<< std::setw(10) << std::left << "I_C/A" << " "
+		<< std::setw(10) << std::left << "U_L/V" << " "
+		<< std::setw(10) << std::left << "I_L/A" << "\n";
+
+	//  --------------
+	// C              L
+	//  -- (node 0) --
+	//
+	t_mat voltages(1, 1);
+	voltages(0, 0) = 0.;
+
+	auto t = 0. * boost::units::si::seconds;
+	for(t_size time_step = 0; time_step < max_time_steps; ++time_step)
+	{
+		std::cout << "Time step " << time_step << std::endl;
+
+		for(t_size iter = 0; iter < max_iters; ++iter)
+		{
+			// conductivity matrix between the nodes
+			t_mat cond_mat(1, 1);
+			cond_mat(0, 0) = (L_cond + C_cond) * boost::units::si::ohms;
+
+			// current offsets for each node
+			t_mat I0(1, 1);
+			I0(0, 0) = (L_curr - C_curr) / boost::units::si::ampere;
+
+			// solve system for the voltages
+			t_mat cond_mat_inv = cond_mat.inverse();
+			if(cond_mat_inv.size1() != cond_mat.size1() || cond_mat_inv.size2() != cond_mat.size2())
+			{
+				std::cerr << "Error: Could not inverse conductivity matrix." << std::endl;
+				break;
+			}
+
+			voltages = cond_mat_inv * I0;
+		}  // newton iterations
+
+		auto V_C_new = voltages(0, 0) * boost::units::si::volts;
+		I_C = capacitor_current(C, delta_t, V_C_new - V_C, I_C, time_step + start_time_step);
+		std::tie(C_curr, C_cond) = capacitor_current_cond(C, delta_t, V_C_new, I_C, time_step + start_time_step);
+		V_C = V_C_new;
+
+		//auto V_L_new = V_C;
+		auto V_L_new = voltages(0, 0) * boost::units::si::volts;
+		I_L = inductor_current(L, delta_t, V_L_new, V_L, I_L, time_step + start_time_step);
+		std::tie(L_curr, L_cond) = inductor_current_cond(L, delta_t, V_L_new, I_L, time_step + start_time_step);
+		V_L = V_L_new;
+
+		std::cout
+			<< "V_C = " << t_real(V_C / boost::units::si::volts)
+			<< " V, I_C = " << I_C
+			<< "; V_L = " << t_real(V_L / boost::units::si::volts)
+			<< " V, I_L = " << I_L << std::endl;
+
+		ofstr
+			<< std::setw(10) << std::left << t_real(t / boost::units::si::seconds) << " "
+			<< std::setw(10) << std::left << t_real(V_C / boost::units::si::volts) << " "
+			<< std::setw(10) << std::left << t_real(I_C / boost::units::si::amperes) << " "
+			<< std::setw(10) << std::left << t_real(V_L / boost::units::si::volts) << " "
+			<< std::setw(10) << std::left << t_real(I_L / boost::units::si::amperes)
 			<< std::endl;
 
 		t += delta_t;
@@ -395,6 +517,13 @@ int main()
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 	circuit2();
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << std::endl;
+
+	/*std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << "Circuit 3" << std::endl;
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	circuit3();
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;*/
 
 	return 0;
 }
