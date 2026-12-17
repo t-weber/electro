@@ -12,6 +12,7 @@
 #include <boost/units/systems/si/codata/physico-chemical_constants.hpp>
 #include <boost/units/systems/si/codata/electromagnetic_constants.hpp>
 #include <boost/units/io.hpp>
+#include <boost/units/cmath.hpp>
 
 #include <utility>
 #include <cmath>
@@ -157,8 +158,7 @@ constexpr auto diode_current_diff(t_voltage V, t_temp T, t_current I_S, t_real n
  * I(V0) = I(V0) + I'(V0)*(V - V0) + ... = I(V0) - I'(V0)*V0 + I'(V0)*V
  */
 template<class t_voltage, class t_temp, class t_current, class t_real = double>
-constexpr auto
-diode_current_cond(t_voltage V0, t_temp T, t_current I_S, t_real n = 2.)
+constexpr auto diode_current_cond(t_voltage V0, t_temp T, t_current I_S, t_real n = 2.)
 {
 	t_current I0 = diode_current(V0, T, I_S, n);
 	auto I0_diff = diode_current_diff(V0, T, I_S, n);
@@ -187,7 +187,7 @@ constexpr t_current transistor_collector_current(t_voltage V_BC, t_voltage V_BE,
  * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
  */
 template<class t_voltage, class t_temp, class t_current, class t_real = double>
-constexpr t_current transistor_collector_current(t_voltage V_BC, t_voltage V_BE,
+constexpr t_current transistor_base_current(t_voltage V_BC, t_voltage V_BE,
 	t_temp T, t_current I_S, t_real beta_R = 2., t_real beta_F = 100.)
 {
 	t_current I_R = diode_current(V_BC, T, I_S, t_real(1.));
@@ -195,6 +195,68 @@ constexpr t_current transistor_collector_current(t_voltage V_BC, t_voltage V_BE,
 
 	return I_R/beta_R + I_F/beta_F;
 }
+
+
+/**
+ * transistor collector current differentiated for voltage
+ * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_collector_current_diff(t_voltage V_BC, t_voltage V_BE,
+	t_temp T, t_current I_S, t_real beta_R = 2.)
+{
+	auto I_R_diff = diode_current_diff(V_BC, T, I_S, t_real(1.));
+	auto I_F_diff = diode_current_diff(V_BE, T, I_S, t_real(1.));
+
+	return I_F_diff - I_R_diff * (1. + 1./beta_R);
+}
+
+
+/**
+ * transistor base current differentiated for voltage
+ * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_base_current_diff(t_voltage V_BC, t_voltage V_BE,
+	t_temp T, t_current I_S, t_real beta_R = 2., t_real beta_F = 100.)
+{
+	auto I_R_diff = diode_current_diff(V_BC, T, I_S, t_real(1.));
+	auto I_F_diff = diode_current_diff(V_BE, T, I_S, t_real(1.));
+
+	return I_R_diff/beta_R + I_F_diff/beta_F;
+}
+
+
+/**
+ * taylor expansion to linear order of the transistor collector current
+ * returns the constant current and the linear conductivity
+ * I(V0) = I(V0) + I'(V0)*(V - V0) + ... = I(V0) - I'(V0)*V0 + I'(V0)*V
+ */
+/*template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_collector_current_cond(t_voltage V_BC, t_voltage V_BE,
+	t_temp T, t_current I_S, t_real beta_R = 2.)
+{
+	t_current I0 = transistor_collector_current(V_BC, V_BE, T, I_S, beta_R);
+	auto I0_diff = transistor_collector_current_diff(V_BC, V_BE, T, I_S, beta_R);
+
+	return std::make_pair(I0 - I0_diff*V0, I0_diff);
+}*/
+
+
+/**
+ * taylor expansion to linear order of the transistor base current current
+ * returns the constant current and the linear conductivity
+ * I(V0) = I(V0) + I'(V0)*(V - V0) + ... = I(V0) - I'(V0)*V0 + I'(V0)*V
+ */
+/*template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_base_current_cond(t_voltage V_BC, t_voltage V_BE,
+	t_temp T, t_current I_S, t_real beta_R = 2., t_real beta_F = 100.)
+{
+	t_current I0 = transistor_base_current(V_BC, V_BE, T, I_S, beta_R, beta_F);
+	auto I0_diff = transistor_base_current_diff(V_BC, V_BE, T, I_S, beta_R, beta_F);
+
+	return std::make_pair(I0 - I0_diff*V0, I0_diff);
+}*/
 // ----------------------------------------------------------------------------
 
 
@@ -244,7 +306,7 @@ void print_mat(const t_mat& mat, const std::string& var_name = "", std::ostream&
 
 using t_size = std::size_t;
 using t_real = double;
-using t_mat = m::MatrixDyn<t_real>;
+using t_mat = m::MatrixDyn<t_real, t_size>;
 
 
 
@@ -443,10 +505,10 @@ void circuit2()
 void circuit3()
 {
 	//const t_real eps = 1e-6;
-	const auto delta_t = 5e-6 * boost::units::si::seconds;
+	const auto delta_t = 5e-5 * boost::units::si::seconds;
 	const t_size max_iters = 1;
 	const t_size start_time_step = 0;
-	const t_size max_time_steps = 512;
+	const t_size max_time_steps = 64;
 
 	// capacitor
 	auto C = 10e-6 * boost::units::si::farads;
@@ -459,6 +521,9 @@ void circuit3()
 	auto V_L = V_C;
 	auto I_L = -I_C;
 	auto [ L_curr0, L_cond ] = inductor_current_cond(L, delta_t, V_L, I_L, start_time_step);
+
+	// expected frequency, see: https://en.wikipedia.org/wiki/LC_circuit
+	std::cout << "f = " << (1. / boost::units::sqrt(L * C) / 2. / M_PI) << ".\n" << std::endl;
 
 	std::ofstream ofstr("circuit3_LC.dat");
 	ofstr << "# "
@@ -486,11 +551,11 @@ void circuit3()
 		{
 			// conductivity matrix between the nodes
 			t_mat cond_mat(1, 1);
-			cond_mat(0, 0) = (L_cond - C_cond) * boost::units::si::ohms;
+			cond_mat(0, 0) = (L_cond + C_cond) * boost::units::si::ohms;
 
 			// current offsets for each node
 			t_mat I0(1, 1);
-			I0(0, 0) = (L_curr0 - C_curr0) / boost::units::si::ampere;
+			I0(0, 0) = (C_curr0 - L_curr0) / boost::units::si::ampere;
 
 			// solve system for the voltages
 			t_mat cond_mat_inv = cond_mat.inverse();
@@ -510,6 +575,110 @@ void circuit3()
 
 		//auto V_L_new = V_C;
 		auto V_L_new = voltages(0, 0) * boost::units::si::volts;
+		I_L = inductor_current(L, delta_t, V_L_new, V_L, I_L, time_step + start_time_step);
+		std::tie(L_curr0, L_cond) = inductor_current_cond(L, delta_t, V_L_new, I_L, time_step + start_time_step + 1);
+		V_L = V_L_new;
+
+		std::cout
+			<< "V_C = " << t_real(V_C / boost::units::si::volts)
+			<< " V, I_C = " << I_C
+			<< "; V_L = " << t_real(V_L / boost::units::si::volts)
+			<< " V, I_L = " << I_L << std::endl;
+
+		ofstr
+			<< std::setw(10) << std::left << t_real(t / boost::units::si::seconds) << " "
+			<< std::setw(10) << std::left << t_real(V_C / boost::units::si::volts) << " "
+			<< std::setw(10) << std::left << t_real(I_C / boost::units::si::amperes) << " "
+			<< std::setw(10) << std::left << t_real(V_L / boost::units::si::volts) << " "
+			<< std::setw(10) << std::left << t_real(I_L / boost::units::si::amperes)
+			<< std::endl;
+
+		std::cout << std::endl;
+	}  // time steps
+}
+
+
+
+// damped rlc oscillator
+void circuit4()
+{
+	//const t_real eps = 1e-6;
+	const auto delta_t = 5e-5 * boost::units::si::seconds;
+	const t_size max_iters = 1;
+	const t_size start_time_step = 0;
+	const t_size max_time_steps = 64;
+
+	// capacitor
+	auto C = 10e-6 * boost::units::si::farads;
+	auto V_C = 2. * boost::units::si::volts;
+	auto I_C = 0. * boost::units::si::amperes;
+	auto [ C_curr0, C_cond ] = capacitor_current_cond(C, delta_t, V_C, I_C, start_time_step);
+
+	// inductor
+	auto L = 10e-3 * boost::units::si::henrys;
+	auto V_L = V_C;
+	auto I_L = -I_C;
+	auto [ L_curr0, L_cond ] = inductor_current_cond(L, delta_t, V_L, I_L, start_time_step);
+
+	// resistor
+	auto R = 5. * boost::units::si::ohms;
+	auto [ R_curr0, R_cond ] = resistor_current_cond(R);
+
+	// expected frequency, see: https://en.wikipedia.org/wiki/RLC_circuit
+	std::cout << "f0 = " << (1. / boost::units::sqrt(L * C) / 2. / M_PI) << ".\n" << std::endl;
+
+	std::ofstream ofstr("circuit4_RLC.dat");
+	ofstr << "# "
+		<< std::setw( 8) << std::left << "t/s" << " "
+		<< std::setw(10) << std::left << "U_C/V" << " "
+		<< std::setw(10) << std::left << "I_C/A" << " "
+		<< std::setw(10) << std::left << "U_L/V" << " "
+		<< std::setw(10) << std::left << "I_L/A" << "\n";
+
+	//  -- R -- (node 1) --
+	// C                   L
+	//  ---- (node 0) -----
+	//
+	t_mat voltages = m::zero<t_mat, t_size>(2, 1);
+
+	auto t = 0. * boost::units::si::seconds;
+	for(t_size time_step = 0; time_step < max_time_steps; ++time_step)
+	{
+		t += delta_t;
+		std::cout << "Time step " << time_step
+			<< ", total time: " << t << std::endl;
+
+		for(t_size iter = 0; iter < max_iters; ++iter)
+		{
+			// conductivity matrix between the nodes
+			t_mat cond_mat(2, 2);
+			cond_mat(0, 0) = (L_cond + C_cond) * boost::units::si::ohms;
+			cond_mat(1, 1) = (L_cond + R_cond) * boost::units::si::ohms;
+			cond_mat(0, 1) = cond_mat(1, 0) = - L_cond * boost::units::si::ohms;
+
+			// current offsets for each node
+			t_mat I0(2, 1);
+			I0(0, 0) = (C_curr0 - L_curr0) / boost::units::si::ampere;
+			I0(1, 0) = (L_curr0 - R_curr0) / boost::units::si::ampere;
+
+			// solve system for the voltages
+			t_mat cond_mat_inv = cond_mat.inverse();
+			if(cond_mat_inv.size1() != cond_mat.size1() || cond_mat_inv.size2() != cond_mat.size2())
+			{
+				std::cerr << "Error: Could not inverse conductivity matrix." << std::endl;
+				break;
+			}
+
+			voltages = cond_mat_inv * I0;
+		}  // newton iterations
+
+		auto V_C_new = voltages(0, 0) * boost::units::si::volts;
+		I_C = capacitor_current(C, delta_t, V_C_new - V_C, I_C, time_step + start_time_step);
+		std::tie(C_curr0, C_cond) = capacitor_current_cond(C, delta_t, V_C_new, I_C, time_step + start_time_step + 1);
+		V_C = V_C_new;
+
+		//auto V_L_new = V_C;
+		auto V_L_new = (voltages(0, 0) - voltages(1, 0)) * boost::units::si::volts;
 		I_L = inductor_current(L, delta_t, V_L_new, V_L, I_L, time_step + start_time_step);
 		std::tie(L_curr0, L_cond) = inductor_current_cond(L, delta_t, V_L_new, I_L, time_step + start_time_step + 1);
 		V_L = V_L_new;
@@ -556,6 +725,13 @@ int main()
 	std::cout << "Circuit 3" << std::endl;
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 	circuit3();
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << std::endl;
+
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << "Circuit 4" << std::endl;
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	circuit4();
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 
 	return 0;
