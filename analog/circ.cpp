@@ -198,32 +198,53 @@ constexpr t_current transistor_base_current(t_voltage V_BC, t_voltage V_BE,
 
 
 /**
- * transistor collector current differentiated for voltage
+ * transistor collector current differentiated for V_BC
  * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
  */
 template<class t_voltage, class t_temp, class t_current, class t_real = double>
-constexpr auto transistor_collector_current_diff(t_voltage V_BC, t_voltage V_BE,
+constexpr auto transistor_collector_current_diff_BC(t_voltage V_BC,
 	t_temp T, t_current I_S, t_real beta_R = 2.)
 {
 	auto I_R_diff = diode_current_diff(V_BC, T, I_S, t_real(1.));
-	auto I_F_diff = diode_current_diff(V_BE, T, I_S, t_real(1.));
-
-	return I_F_diff - I_R_diff * (1. + 1./beta_R);
+	return - I_R_diff * (1. + 1./beta_R);
 }
 
 
 /**
- * transistor base current differentiated for voltage
+ * transistor collector current differentiated for V_BE
  * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
  */
 template<class t_voltage, class t_temp, class t_current, class t_real = double>
-constexpr auto transistor_base_current_diff(t_voltage V_BC, t_voltage V_BE,
-	t_temp T, t_current I_S, t_real beta_R = 2., t_real beta_F = 100.)
+constexpr auto transistor_collector_current_diff_BE(t_voltage V_BE, t_temp T, t_current I_S)
+{
+	auto I_F_diff = diode_current_diff(V_BE, T, I_S, t_real(1.));
+	return I_F_diff;
+}
+
+
+/**
+ * transistor base current differentiated for V_BC
+ * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_base_current_diff_BC(t_voltage V_BC,
+	t_temp T, t_current I_S, t_real beta_R = 2.)
 {
 	auto I_R_diff = diode_current_diff(V_BC, T, I_S, t_real(1.));
-	auto I_F_diff = diode_current_diff(V_BE, T, I_S, t_real(1.));
+	return I_R_diff / beta_R;
+}
 
-	return I_R_diff/beta_R + I_F_diff/beta_F;
+
+/**
+ * transistor base current differentiated for V_BE
+ * @see https://en.wikipedia.org/wiki/Bipolar_junction_transistor#Ebers%E2%80%93Moll_model
+ */
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_base_current_diff_BE(t_voltage V_BE,
+	t_temp T, t_current I_S, t_real beta_F = 100.)
+{
+	auto I_F_diff = diode_current_diff(V_BE, T, I_S, t_real(1.));
+	return I_F_diff / beta_F;
 }
 
 
@@ -232,15 +253,16 @@ constexpr auto transistor_base_current_diff(t_voltage V_BC, t_voltage V_BE,
  * returns the constant current and the linear conductivity
  * I(V0) = I(V0) + I'(V0)*(V - V0) + ... = I(V0) - I'(V0)*V0 + I'(V0)*V
  */
-/*template<class t_voltage, class t_temp, class t_current, class t_real = double>
-constexpr auto transistor_collector_current_cond(t_voltage V_BC, t_voltage V_BE,
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_collector_current_cond(t_voltage V0_BC, t_voltage V0_BE,
 	t_temp T, t_current I_S, t_real beta_R = 2.)
 {
-	t_current I0 = transistor_collector_current(V_BC, V_BE, T, I_S, beta_R);
-	auto I0_diff = transistor_collector_current_diff(V_BC, V_BE, T, I_S, beta_R);
+	t_current I0 = transistor_collector_current(V0_BC, V0_BE, T, I_S, beta_R);
+	auto I0_diff_BC = transistor_collector_current_diff_BC(V0_BC, T, I_S, beta_R);
+	auto I0_diff_BE = transistor_collector_current_diff_BE(V0_BE, T, I_S);
 
-	return std::make_pair(I0 - I0_diff*V0, I0_diff);
-}*/
+	return std::make_tuple(I0 - I0_diff_BE*V0_BE - I0_diff_BC*V0_BC, I0_diff_BC /** V_BC*/, I0_diff_BE /** V_BE*/);
+}
 
 
 /**
@@ -248,15 +270,16 @@ constexpr auto transistor_collector_current_cond(t_voltage V_BC, t_voltage V_BE,
  * returns the constant current and the linear conductivity
  * I(V0) = I(V0) + I'(V0)*(V - V0) + ... = I(V0) - I'(V0)*V0 + I'(V0)*V
  */
-/*template<class t_voltage, class t_temp, class t_current, class t_real = double>
-constexpr auto transistor_base_current_cond(t_voltage V_BC, t_voltage V_BE,
-	t_temp T, t_current I_S, t_real beta_R = 2., t_real beta_F = 100.)
+template<class t_voltage, class t_temp, class t_current, class t_real = double>
+constexpr auto transistor_base_current_cond(t_voltage V0_BC, t_voltage V0_BE,
+  t_temp T, t_current I_S, t_real beta_R = 2., t_real beta_F = 100.)
 {
-	t_current I0 = transistor_base_current(V_BC, V_BE, T, I_S, beta_R, beta_F);
-	auto I0_diff = transistor_base_current_diff(V_BC, V_BE, T, I_S, beta_R, beta_F);
+	t_current I0 = transistor_base_current(V0_BC, V0_BE, T, I_S, beta_R, beta_F);
+	auto I0_diff_BC = transistor_base_current_diff_BC(V0_BC, T, I_S, beta_R);
+	auto I0_diff_BE = transistor_base_current_diff_BE(V0_BE, T, I_S, beta_F);
 
-	return std::make_pair(I0 - I0_diff*V0, I0_diff);
-}*/
+	return std::make_tuple(I0 - I0_diff_BE*V0_BE - I0_diff_BC*V0_BC, I0_diff_BC /** V_BC*/, I0_diff_BE /** V_BE*/);
+}
 // ----------------------------------------------------------------------------
 
 
@@ -439,7 +462,7 @@ void circuit2()
 		for(t_size iter = 0; iter < max_iters; ++iter)
 		{
 			// conductivity matrix between the nodes
-			t_mat cond_mat(3, 3);
+			t_mat cond_mat = m::zero<t_mat, t_size>(3, 3);
 			cond_mat(0, 0) = (B_cond + LED_cond) * boost::units::si::ohms;
 			cond_mat(0, 1) = cond_mat(1, 0) = 0.;
 			cond_mat(0, 2) = cond_mat(2, 0) = - LED_cond * boost::units::si::ohms;
@@ -523,7 +546,7 @@ void circuit3()
 	auto [ L_curr0, L_cond ] = inductor_current_cond(L, delta_t, V_L, I_L, start_time_step);
 
 	// expected frequency, see: https://en.wikipedia.org/wiki/LC_circuit
-	std::cout << "f = " << (1. / boost::units::sqrt(L * C) / 2. / M_PI) << ".\n" << std::endl;
+	std::cout << "f = " << (1. / boost::units::sqrt(L * C) / 2. / m::pi<t_real>) << ".\n" << std::endl;
 
 	std::ofstream ofstr("circuit3_LC.dat");
 	ofstr << "# "
@@ -625,7 +648,7 @@ void circuit4()
 	auto [ R_curr0, R_cond ] = resistor_current_cond(R);
 
 	// expected frequency, see: https://en.wikipedia.org/wiki/RLC_circuit
-	std::cout << "f0 = " << (1. / boost::units::sqrt(L * C) / 2. / M_PI) << ".\n" << std::endl;
+	std::cout << "f0 = " << (1. / boost::units::sqrt(L * C) / 2. / m::pi<t_real>) << ".\n" << std::endl;
 
 	std::ofstream ofstr("circuit4_RLC.dat");
 	ofstr << "# "
@@ -703,6 +726,122 @@ void circuit4()
 
 
 
+// transistor
+void circuit5()
+{
+	auto T = 300. * boost::units::si::kelvins;
+
+	// battery B
+	auto V_B = 9. * boost::units::si::volts;
+	auto R_B = 50. / 1000. * boost::units::si::ohms;
+	auto [ B_curr0, B_cond ] = battery_current_cond(V_B, R_B);
+
+	// resistors R1 and R2
+	auto R1 = 10000. * boost::units::si::ohms;
+	auto [ R1_curr0, R1_cond ] = resistor_current_cond(R1);
+	auto R2 = 1000. * boost::units::si::ohms;
+	auto [ R2_curr0, R2_cond ] = resistor_current_cond(R2);
+
+	// led
+	auto I_S = 1e-18 * boost::units::si::amperes;
+	auto V_LED = 2. * boost::units::si::volts;  // initial guess
+	auto [ LED_curr0, LED_cond ] = diode_current_cond(V_LED, T, I_S);
+
+	// transistor T
+	t_real beta_R = 0.4;
+	t_real beta_F = 400.;
+	auto I_S_BC = 1e-18 * boost::units::si::amperes;
+	auto V_BC = 0.4 * boost::units::si::volts;  // initial guess
+	auto V_BE = 0.4 * boost::units::si::volts;  // initial guess
+	auto [ T_base_curr0, T_base_cond_BC, T_base_cond_BE ] = transistor_base_current_cond(
+		V_BC, V_BE, T, I_S_BC, beta_R, beta_F);
+	auto [ T_coll_curr0, T_coll_cond_BC, T_coll_cond_BE ] = transistor_collector_current_cond(
+		V_BC, V_BE, T, I_S_BC, beta_R);
+
+	//  --(n0)-----
+	// |   |       R2
+	// |   |       |
+	// |   |      (n2)
+	// +   R1      |
+	// B   |      LED
+	// -   |       |
+	// |   (n1)   (n3)
+	// |   |       |
+	// |   |       C
+	// |   ----- B-| T
+	// |           E
+	//  -----------
+	const t_real eps = 0.01;
+	const t_size max_iters = 64;
+	for(t_size iter = 0; iter < max_iters; ++iter)
+	{
+		std::cout << "Iteration " << iter << std::endl;
+
+		// conductivity matrix between the nodes
+		t_mat cond_mat = m::zero<t_mat, t_size>(4, 4);
+		cond_mat(0, 0) = (B_cond + R1_cond + R2_cond) * boost::units::si::ohms;
+		cond_mat(0, 1) = cond_mat(1, 0) = - R1_cond * boost::units::si::ohms;
+		cond_mat(0, 2) = cond_mat(2, 0) = - R2_cond * boost::units::si::ohms;
+		cond_mat(1, 1) = (R1_cond + T_base_cond_BE) * boost::units::si::ohms;
+		cond_mat(1, 3) = T_base_cond_BC * boost::units::si::ohms;
+		cond_mat(2, 2) = (R2_cond + LED_cond) * boost::units::si::ohms;
+		cond_mat(2, 3) = cond_mat(3, 2) = LED_cond * boost::units::si::ohms;
+		cond_mat(3, 1) = T_coll_cond_BE * boost::units::si::ohms;
+		cond_mat(3, 3) = (LED_cond + T_coll_cond_BC) * boost::units::si::ohms;
+
+		// current offsets for each node
+		t_mat I0(4, 1);
+		I0(0, 0) = B_curr0 / boost::units::si::ampere;
+		I0(1, 0) = T_base_curr0 / boost::units::si::ampere;
+		I0(2, 0) = LED_curr0 / boost::units::si::ampere;
+		I0(3, 0) = (T_coll_curr0 - LED_curr0) / boost::units::si::ampere;
+
+		print_mat(cond_mat, "M");
+		print_col_vec(I0, "I0");
+
+		// solve system for the voltages
+		t_mat cond_mat_inv = cond_mat.inverse();
+		if(cond_mat_inv.size1() != cond_mat.size1() || cond_mat_inv.size2() != cond_mat.size2())
+		{
+			std::cerr << "Error: Could not inverse conductivity matrix." << std::endl;
+			break;
+		}
+
+		t_mat voltages = cond_mat_inv * I0;
+		print_col_vec(voltages, "V");
+
+		// update guesses
+		bool LED_OK = false;
+		auto V_LED_new = (voltages(3, 0) - voltages(2, 0)) * boost::units::si::volts;
+		if(std::abs((V_LED_new - V_LED) / boost::units::si::volts) < eps)
+			LED_OK = true;
+		V_LED = V_LED_new;
+		std::tie(LED_curr0, LED_cond) = diode_current_cond(V_LED, T, I_S);
+
+		bool T_BC_OK = false;
+		bool T_BE_OK = false;
+		auto V_BC_new = (voltages(0, 0) - voltages(3, 0)) * boost::units::si::volts;
+		auto V_BE_new = (voltages(0, 0) - 0.) * boost::units::si::volts;
+		if(std::abs((V_BC_new - V_BC) / boost::units::si::volts) < eps)
+			T_BC_OK = true;
+		if(std::abs((V_BE_new - V_BE) / boost::units::si::volts) < eps)
+			T_BE_OK = true;
+		V_BC = V_BC_new;
+		V_BE = V_BE_new;
+		std::tie(T_base_curr0, T_base_cond_BC, T_base_cond_BE) = transistor_base_current_cond(
+		V_BC, V_BE, T, I_S_BC, beta_R, beta_F);
+		std::tie(T_coll_curr0, T_coll_cond_BC, T_coll_cond_BE) = transistor_collector_current_cond(
+			V_BC, V_BE, T, I_S_BC, beta_R);
+
+		if(LED_OK && T_BC_OK && T_BE_OK)
+			break;
+
+		std::cout << std::endl;
+	}
+}
+
+
+
 int main()
 {
 	std::cout.precision(6);
@@ -733,6 +872,13 @@ int main()
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 	circuit4();
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << std::endl;
+
+	/*std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << "Circuit 5" << std::endl;
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	circuit5();
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;*/
 
 	return 0;
 }
