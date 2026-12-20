@@ -109,7 +109,7 @@ auto battery_current_cond(t_voltage V, t_resistivity R)
 
 
 // ----------------------------------------------------------------------------
-// led formulas, non-linear
+// non-linear component formulas
 // ----------------------------------------------------------------------------
 /**
  * @see https://en.wikipedia.org/wiki/Boltzmann_constant
@@ -280,6 +280,21 @@ constexpr auto transistor_base_current_cond(t_voltage V0_BC, t_voltage V0_BE,
 
 	return std::make_tuple(I0 - I0_diff_BE*V0_BE - I0_diff_BC*V0_BC, I0_diff_BC /** V_BC*/, I0_diff_BE /** V_BE*/);
 }
+
+
+/**
+ * limits voltage jumps in iteration
+ */
+template<class t_voltage, class t_real = double>
+t_voltage clamp_diode_V_step(t_voltage V_old, t_voltage V_new,
+	t_voltage max_V_step = 0.1 * boost::units::si::volts)
+{
+	if(V_new - V_old > max_V_step)
+		V_new = V_old + max_V_step;
+	else if(V_new - V_old < -max_V_step)
+		V_new = V_old - max_V_step;
+	return V_new;
+}
 // ----------------------------------------------------------------------------
 
 
@@ -333,7 +348,14 @@ using t_mat = m::MatrixDyn<t_real, t_size>;
 
 
 
-// led
+// led circuit
+//
+// example circuit (see: https://en.wikipedia.org/wiki/LED_circuit):
+//
+//  -- +B- --- R -- (node 1) -- LED --
+// |                                  |
+//  ------------ (node 0) ------------
+//
 void circuit1()
 {
 	// battery
@@ -355,16 +377,7 @@ void circuit1()
 	//std::cout << I / boost::units::si::amperes << std::endl;
 	//std::cout << (LED_curr0 + LED_cond * V) / boost::units::si::amperes << std::endl;
 
-
-	//
-	// example circuit (see: https://en.wikipedia.org/wiki/LED_circuit):
-	//
-	//  -- +B- --- R -- (node 1) -- LED --
-	// |                                  |
-	//  ------------ (node 0) ------------ 
-	//
 	// kirchhoff's current law: cond_mat * voltages = I0
-	//
 	const t_real eps = 0.01;
 	const t_size max_iters = 64;
 	for(t_size iter = 0; iter < max_iters; ++iter)
@@ -410,6 +423,11 @@ void circuit1()
 
 
 // charging capacitor
+//
+//  -- +B- ------ R ---- (node 1) ------
+// |                                    |
+//  - (node 0) -- LED -- (node 2) -- C -
+//
 void circuit2()
 {
 	const t_real eps = 1e-6;
@@ -444,11 +462,6 @@ void circuit2()
 		<< std::setw(10) << std::left << "U/V" << " "
 		<< std::setw(10) << std::left << "I/A" << "\n";
 
-	//
-	//  -- +B- ------ R ---- (node 1) ------
-	// |                                    |
-	//  - (node 0) -- LED -- (node 2) -- C -
-	//
 	t_mat voltages(3, 1);
 	voltages(0, 0) = voltages(1, 0) = voltages(2, 0) = 0.;
 
@@ -525,6 +538,11 @@ void circuit2()
 
 
 // lc oscillator
+//
+//  --------------
+// C              L
+//  -- (node 0) --
+//
 void circuit3()
 {
 	//const t_real eps = 1e-6;
@@ -556,10 +574,6 @@ void circuit3()
 		<< std::setw(10) << std::left << "U_L/V" << " "
 		<< std::setw(10) << std::left << "I_L/A" << "\n";
 
-	//  --------------
-	// C              L
-	//  -- (node 0) --
-	//
 	t_mat voltages(1, 1);
 	voltages(0, 0) = 0.;
 
@@ -623,6 +637,12 @@ void circuit3()
 
 
 // damped rlc oscillator
+//
+//  -- R -- (node 1) --
+// C                   L
+//  ---- (node 0) -----
+//
+//
 void circuit4()
 {
 	//const t_real eps = 1e-6;
@@ -658,10 +678,6 @@ void circuit4()
 		<< std::setw(10) << std::left << "U_L/V" << " "
 		<< std::setw(10) << std::left << "I_L/A" << "\n";
 
-	//  -- R -- (node 1) --
-	// C                   L
-	//  ---- (node 0) -----
-	//
 	t_mat voltages = m::zero<t_mat, t_size>(2, 1);
 
 	auto t = 0. * boost::units::si::seconds;
@@ -726,7 +742,22 @@ void circuit4()
 
 
 
-// transistor
+// transistor switch
+//
+//  --(n0)-----
+// |   |       R2
+// |   |       |
+// |   |      (n2)
+// +   R1      |
+// B   |      LED
+// -   |       |
+// |   (n1)   (n3)
+// |   |       |
+// |   |       C
+// |   ----- B-| T
+// |           E
+//  -----------
+//
 void circuit5()
 {
 	auto T = 300. * boost::units::si::kelvins;
@@ -748,9 +779,8 @@ void circuit5()
 	auto [ LED_curr0, LED_cond ] = diode_current_cond(V_LED, T, I_S);
 
 	// transistor T
-	t_real beta_R = 0.4;
-	t_real beta_F = 400.;
-	auto I_S_BC = 1e-18 * boost::units::si::amperes;
+	t_real beta_R = 0.4, beta_F = 400.;
+	auto I_S_BC = 7e-15 * boost::units::si::amperes;
 	auto V_BC = 0.4 * boost::units::si::volts;  // initial guess
 	auto V_BE = 0.4 * boost::units::si::volts;  // initial guess
 	auto [ T_base_curr0, T_base_cond_BC, T_base_cond_BE ] = transistor_base_current_cond(
@@ -758,20 +788,7 @@ void circuit5()
 	auto [ T_coll_curr0, T_coll_cond_BC, T_coll_cond_BE ] = transistor_collector_current_cond(
 		V_BC, V_BE, T, I_S_BC, beta_R);
 
-	//  --(n0)-----
-	// |   |       R2
-	// |   |       |
-	// |   |      (n2)
-	// +   R1      |
-	// B   |      LED
-	// -   |       |
-	// |   (n1)   (n3)
-	// |   |       |
-	// |   |       C
-	// |   ----- B-| T
-	// |           E
-	//  -----------
-	const t_real eps = 0.01;
+	const t_real eps = 1e-6;;
 	const t_size max_iters = 64;
 	for(t_size iter = 0; iter < max_iters; ++iter)
 	{
@@ -782,19 +799,19 @@ void circuit5()
 		cond_mat(0, 0) = (B_cond + R1_cond + R2_cond) * boost::units::si::ohms;
 		cond_mat(0, 1) = cond_mat(1, 0) = - R1_cond * boost::units::si::ohms;
 		cond_mat(0, 2) = cond_mat(2, 0) = - R2_cond * boost::units::si::ohms;
-		cond_mat(1, 1) = (R1_cond + T_base_cond_BE) * boost::units::si::ohms;
-		cond_mat(1, 3) = T_base_cond_BC * boost::units::si::ohms;
+		cond_mat(1, 1) = (R1_cond + T_base_cond_BE + T_base_cond_BC) * boost::units::si::ohms;
+		cond_mat(1, 3) = - T_base_cond_BC * boost::units::si::ohms;
 		cond_mat(2, 2) = (R2_cond + LED_cond) * boost::units::si::ohms;
-		cond_mat(2, 3) = cond_mat(3, 2) = LED_cond * boost::units::si::ohms;
-		cond_mat(3, 1) = T_coll_cond_BE * boost::units::si::ohms;
-		cond_mat(3, 3) = (LED_cond + T_coll_cond_BC) * boost::units::si::ohms;
+		cond_mat(2, 3) = cond_mat(3, 2) = - LED_cond * boost::units::si::ohms;
+		cond_mat(3, 1) = (T_coll_cond_BE + T_coll_cond_BC) * boost::units::si::ohms;
+		cond_mat(3, 3) = (LED_cond - T_coll_cond_BC) * boost::units::si::ohms;
 
 		// current offsets for each node
 		t_mat I0(4, 1);
 		I0(0, 0) = B_curr0 / boost::units::si::ampere;
-		I0(1, 0) = T_base_curr0 / boost::units::si::ampere;
-		I0(2, 0) = LED_curr0 / boost::units::si::ampere;
-		I0(3, 0) = (T_coll_curr0 - LED_curr0) / boost::units::si::ampere;
+		I0(1, 0) = - T_base_curr0 / boost::units::si::ampere;
+		I0(2, 0) = - LED_curr0 / boost::units::si::ampere;
+		I0(3, 0) = (LED_curr0 - T_coll_curr0) / boost::units::si::ampere;
 
 		print_mat(cond_mat, "M");
 		print_col_vec(I0, "I0");
@@ -812,16 +829,15 @@ void circuit5()
 
 		// update guesses
 		bool LED_OK = false;
-		auto V_LED_new = (voltages(3, 0) - voltages(2, 0)) * boost::units::si::volts;
+		auto V_LED_new = clamp_diode_V_step(V_LED, (voltages(2, 0) - voltages(3, 0)) * boost::units::si::volts);
 		if(std::abs((V_LED_new - V_LED) / boost::units::si::volts) < eps)
 			LED_OK = true;
 		V_LED = V_LED_new;
 		std::tie(LED_curr0, LED_cond) = diode_current_cond(V_LED, T, I_S);
 
-		bool T_BC_OK = false;
-		bool T_BE_OK = false;
-		auto V_BC_new = (voltages(0, 0) - voltages(3, 0)) * boost::units::si::volts;
-		auto V_BE_new = (voltages(0, 0) - 0.) * boost::units::si::volts;
+		bool T_BC_OK = false, T_BE_OK = false;
+		auto V_BC_new = clamp_diode_V_step(V_BC, (voltages(1, 0) - voltages(3, 0)) * boost::units::si::volts);
+		auto V_BE_new = clamp_diode_V_step(V_BE, (voltages(1, 0) - 0.) * boost::units::si::volts);
 		if(std::abs((V_BC_new - V_BC) / boost::units::si::volts) < eps)
 			T_BC_OK = true;
 		if(std::abs((V_BE_new - V_BE) / boost::units::si::volts) < eps)
@@ -874,11 +890,12 @@ int main()
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 	std::cout << std::endl;
 
-	/*std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 	std::cout << "Circuit 5" << std::endl;
 	std::cout << "--------------------------------------------------------------------------------" << std::endl;
 	circuit5();
-	std::cout << "--------------------------------------------------------------------------------" << std::endl;*/
+	std::cout << "--------------------------------------------------------------------------------" << std::endl;
+	std::cout << std::endl;
 
 	return 0;
 }
