@@ -45,7 +45,7 @@ logic [WORD_BITS - 1 : 0] word = 1'b0, next_word = 1'b0;
 
 always_ff@(posedge in_clk) begin
 	if(in_rst == 1'b1) begin
-		state = READ;
+		state <= READ;
 		word_ctr <= 1'b0;
 		word <= 1'b0;
 	end else begin

@@ -7,6 +7,7 @@
 
 
 //`define CLKGEN_SYNC_RESET
+//`define CLKGEN_USE_CLKBUF
 
 
 module clkgen
@@ -70,7 +71,13 @@ end else begin
 
 	// output clock
 	logic clk = CLK_INIT;
+
+`ifdef CLKGEN_USE_CLKBUF
+	// see: https://coursetron.com/fpga/clock-regions-and-bufg
+	BUFG buf_clk(.I(clk), .O(out_clk));
+`else
 	assign out_clk = clk;
+`endif
 
 	always_ff@(posedge in_clk
 `ifndef CLKGEN_SYNC_RESET
