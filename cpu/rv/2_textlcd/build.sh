@@ -103,23 +103,24 @@ fi
 # collect all source files for ide
 echo -e "\nCollecting source files into \"build/src\"..."
 mkdir -p build/src
-cp -v ../../../fpga_sv/mem/ram_2port.sv build/src
-cp -v ../../../fpga_sv/mem/memcpy.sv build/src
-cp -v ../../../fpga_sv/mem/memsel.sv build/src
-cp -v ../../../fpga_sv/mem/bytesel.sv build/src
-cp -v ../../../fpga_sv/clock/clkgen.sv build/src
-cp -v ../../../fpga_sv/sync/debounce_switch.sv build/src
-cp -v ../../../fpga_sv/sync/debounce_button.sv build/src
-cp -v ../../../fpga_sv/comm/serial.sv build/src
-cp -v ../../../fpga_sv/display/txtlcd_3wire.sv build/src
+cp -v ../../../fpga_sv/lib/mem/ram_2port.sv build/src
+cp -v ../../../fpga_sv/lib/mem/memcpy.sv build/src
+cp -v ../../../fpga_sv/lib/mem/memsel.sv build/src
+cp -v ../../../fpga_sv/lib/mem/bytesel.sv build/src
+cp -v ../../../fpga_sv/lib/clock/clkgen.sv build/src
+cp -v ../../../fpga_sv/lib/clock/clkpulsegen.sv build/src
+cp -v ../../../fpga_sv/lib/sync/debounce_switch.sv build/src
+cp -v ../../../fpga_sv/lib/sync/debounce_button.sv build/src
+cp -v ../../../fpga_sv/lib/comm/serial.sv build/src
+cp -v ../../../fpga_sv/lib/display/txtlcd_3wire.sv build/src
 cp -v externals/*.v build/src
 cp -v externals/*.sv build/src
 cp -v ${ROMFILE} build/src
 cp -v rv_main.sv build/src
-cp -v ../../../fpga_sv/tests/pins/pins9k.cst build/src
-cp -v ../../../fpga_sv/tests/pins/pins25k.cst build/src
-cp -v ../../../fpga_sv/tests/pins/clocks9k.sdc build/src
-cp -v ../../../fpga_sv/tests/pins/clock25k.sdc build/src
+cp -v ../../../fpga_sv/projs/pins/pins9k.cst build/src
+cp -v ../../../fpga_sv/projs/pins/pins25k.cst build/src
+cp -v ../../../fpga_sv/projs/pins/clocks9k.sdc build/src
+cp -v ../../../fpga_sv/projs/pins/clocks25k.sdc build/src
 
 
 # build sv testbench
@@ -127,15 +128,16 @@ echo -e "\nBuilding testbench \"build/rv_tb\"..."
 if [ -d externals ]; then
 	if ! iverilog -g2012 ${TESTBENCH_DEFS} \
 		\-o build/rv_tb \
-		../../../fpga_sv/mem/ram_2port.sv \
-		../../../fpga_sv/mem/memcpy.sv \
-		../../../fpga_sv/mem/memsel.sv \
-		../../../fpga_sv/mem/bytesel.sv \
-		../../../fpga_sv/clock/clkgen.sv \
-		../../../fpga_sv/sync/debounce_switch.sv \
-		../../../fpga_sv/sync/debounce_button.sv \
-		../../../fpga_sv/comm/serial.sv \
-		../../../fpga_sv/display/txtlcd_3wire.sv \
+		../../../fpga_sv/lib/mem/ram_2port.sv \
+		../../../fpga_sv/lib/mem/memcpy.sv \
+		../../../fpga_sv/lib/mem/memsel.sv \
+		../../../fpga_sv/lib/mem/bytesel.sv \
+		../../../fpga_sv/lib/clock/clkgen.sv \
+		../../../fpga_sv/lib/clock/clkpulsegen.sv \
+		../../../fpga_sv/lib/sync/debounce_switch.sv \
+		../../../fpga_sv/lib/sync/debounce_button.sv \
+		../../../fpga_sv/lib/comm/serial.sv \
+		../../../fpga_sv/lib/display/txtlcd_3wire.sv \
 		externals/picorv32.v \
 		${ROMFILE} rv_main.sv rv_tb.sv; then
 		exit -1
